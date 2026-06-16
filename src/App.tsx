@@ -6,7 +6,7 @@ import { Header } from './components/Header';
 import { MapView } from './components/MapView';
 import { ActionButtons } from './components/ActionButtons';
 import { LoadingScreen } from './components/LoadingScreen';
-import { ExpiredScreen } from './components/ExpiredScreen';
+import { ExpiredScreen } from './components/ExpiredScreen.tsx';
 import { useSharedLocation } from './hooks/useSharedLocation';
 import { useViewerLocation } from './hooks/useViewerLocation';
 import { useRelativeTime } from './hooks/useRelativeTime';

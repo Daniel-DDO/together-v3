@@ -9,7 +9,7 @@ createRoot(document.getElementById('root')!).render(
     <BrowserRouter>
       <Routes>
         <Route path="/:token" element={<App />} />
-        <Route path="/" element={<Navigate to="/token-de-exemplo" replace />} />
+        <Route path="/" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   </StrictMode>,
