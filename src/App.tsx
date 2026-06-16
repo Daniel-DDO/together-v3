@@ -1,0 +1,96 @@
+import { useCallback, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
+import { WifiOff } from 'lucide-react';
+import { Header } from './components/Header';
+import { MapView } from './components/MapView';
+import { ActionButtons } from './components/ActionButtons';
+import { LoadingScreen } from './components/LoadingScreen';
+import { ExpiredScreen } from './components/ExpiredScreen';
+import { useSharedLocation } from './hooks/useSharedLocation';
+import { useViewerLocation } from './hooks/useViewerLocation';
+import { useRelativeTime } from './hooks/useRelativeTime';
+import type { FocusRequest } from './types/location';
+import './App.css';
+
+// Nome genérico usado enquanto o back não retorna o campo `nome` no DTO público.
+// Assim que /public/location-sharing/{token} passar a incluir `nome`, ele é usado automaticamente.
+const FALLBACK_NAME = 'Ela';
+
+export default function App() {
+  const { token } = useParams<{ token: string }>();
+  const { status, data, errorMessage } = useSharedLocation(token);
+  const viewer = useViewerLocation();
+  const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
+
+  const herName = data?.nome ?? FALLBACK_NAME;
+  const updatedLabel = useRelativeTime(data?.atualizadoEm);
+
+  const handleFocusHer = useCallback(() => {
+    setFocusRequest({ target: 'her', id: Date.now() });
+  }, []);
+
+  const handleFocusMe = useCallback(() => {
+    if (viewer.status === 'idle' || viewer.status === 'denied') {
+      viewer.requestLocation();
+    }
+    setFocusRequest({ target: 'me', id: Date.now() });
+  }, [viewer]);
+
+  if (status === 'terminal-error') {
+    return (
+      <ExpiredScreen
+        message={errorMessage ?? 'O compartilhamento foi encerrado ou o link expirou.'}
+      />
+    );
+  }
+
+  if (!data) {
+    return <LoadingScreen />;
+  }
+
+  const herCoords = { lat: data.latitude, lng: data.longitude };
+
+  return (
+    <div className="share-screen">
+      <MapView
+        herLocation={herCoords}
+        myLocation={viewer.coords}
+        focusRequest={focusRequest}
+        herName={herName}
+      />
+
+      <Header herName={herName} />
+
+      <AnimatePresence>
+        {status === 'transient-error' && (
+          <motion.div
+            className="connection-toast"
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 16 }}
+          >
+            <WifiOff size={14} strokeWidth={2.4} aria-hidden="true" />
+            Reconectando...
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <motion.div
+        className="update-chip"
+        initial={{ opacity: 0, scale: 0.92 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ delay: 0.35 }}
+      >
+        <span className="update-chip__dot" aria-hidden="true" />
+        Atualizado {updatedLabel || 'agora'}
+      </motion.div>
+
+      <ActionButtons
+        onFocusHer={handleFocusHer}
+        onFocusMe={handleFocusMe}
+        myLocationStatus={viewer.status}
+      />
+    </div>
+  );
+}
