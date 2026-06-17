@@ -1,20 +1,18 @@
 import { useCallback, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { WifiOff } from 'lucide-react';
+import { MapPinOff, WifiOff } from 'lucide-react';
 import { Header } from './components/Header';
 import { MapView } from './components/MapView';
 import { ActionButtons } from './components/ActionButtons';
 import { LoadingScreen } from './components/LoadingScreen';
-import { ExpiredScreen } from './components/ExpiredScreen.tsx';
+import { ExpiredScreen } from './components/ExpiredScreen';
 import { useSharedLocation } from './hooks/useSharedLocation';
 import { useViewerLocation } from './hooks/useViewerLocation';
 import { useRelativeTime } from './hooks/useRelativeTime';
 import type { FocusRequest } from './types/location';
 import './App.css';
 
-// Nome genérico usado enquanto o back não retorna o campo `nome` no DTO público.
-// Assim que /public/location-sharing/{token} passar a incluir `nome`, ele é usado automaticamente.
 const FALLBACK_NAME = 'Ela';
 
 export default function App() {
@@ -31,11 +29,19 @@ export default function App() {
   }, []);
 
   const handleFocusMe = useCallback(() => {
-    if (viewer.status === 'idle' || viewer.status === 'denied') {
-      viewer.requestLocation();
-    }
+    // Sempre pede uma posição nova (mesmo se já tinha sido concedida antes),
+    // já que a ideia aqui é "tempo real" — não vale a pena reaproveitar uma
+    // coordenada antiga de minutos atrás.
+    viewer.requestLocation();
     setFocusRequest({ target: 'me', id: Date.now() });
   }, [viewer]);
+
+  const locationErrorMessage =
+    viewer.status === 'denied'
+      ? 'Não conseguimos acessar sua localização. Verifique as permissões do navegador.'
+      : viewer.status === 'unsupported'
+        ? 'Seu navegador não tem suporte a geolocalização.'
+        : null;
 
   if (status === 'terminal-error') {
     return (
@@ -62,19 +68,34 @@ export default function App() {
 
       <Header herName={herName} />
 
-      <AnimatePresence>
-        {status === 'transient-error' && (
-          <motion.div
-            className="connection-toast"
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 16 }}
-          >
-            <WifiOff size={14} strokeWidth={2.4} aria-hidden="true" />
-            Reconectando...
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <div className="toast-stack">
+        <AnimatePresence>
+          {status === 'transient-error' && (
+            <motion.div
+              key="connection-toast"
+              className="toast"
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 16 }}
+            >
+              <WifiOff size={14} strokeWidth={2.4} aria-hidden="true" />
+              Reconectando...
+            </motion.div>
+          )}
+          {locationErrorMessage && (
+            <motion.div
+              key="location-toast"
+              className="toast"
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 16 }}
+            >
+              <MapPinOff size={14} strokeWidth={2.4} aria-hidden="true" />
+              {locationErrorMessage}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
 
       <motion.div
         className="update-chip"

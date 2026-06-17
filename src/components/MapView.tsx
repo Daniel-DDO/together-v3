@@ -57,6 +57,36 @@ function FlyController({ herLocation, myLocation, focusRequest }: Omit<MapViewPr
   return null;
 }
 
+/**
+ * Garante que o mapa preencha o container corretamente em qualquer tamanho de tela.
+ * O Leaflet calcula o tamanho do mapa no momento em que é montado — se o layout
+ * ainda estiver assentando (ex: troca de orientação, barra do navegador
+ * aparecendo/escondendo no mobile, resize de janela no desktop), ele pode achar
+ * que o container é menor do que realmente é. invalidateSize() recalcula isso.
+ */
+function ResizeController() {
+  const map = useMap();
+
+  useEffect(() => {
+    const handleResize = () => map.invalidateSize();
+
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', handleResize);
+
+    // Garante o tamanho certo logo após o primeiro paint, caso o layout
+    // ainda não tivesse assentado no momento exato em que o Leaflet montou.
+    const settleTimeout = window.setTimeout(handleResize, 200);
+
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('orientationchange', handleResize);
+      window.clearTimeout(settleTimeout);
+    };
+  }, [map]);
+
+  return null;
+}
+
 export function MapView({ herLocation, myLocation, focusRequest, herName }: MapViewProps) {
   return (
     <MapContainer
@@ -65,6 +95,7 @@ export function MapView({ herLocation, myLocation, focusRequest, herName }: MapV
       zoomControl={false}
       attributionControl
       className="map-canvas"
+      style={{ width: '100%', height: '100%' }}
     >
       <TileLayer
         url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
@@ -74,6 +105,7 @@ export function MapView({ herLocation, myLocation, focusRequest, herName }: MapV
       <Marker position={[herLocation.lat, herLocation.lng]} icon={buildHerIcon(herName)} />
       {myLocation && <Marker position={[myLocation.lat, myLocation.lng]} icon={myIcon} />}
       <FlyController herLocation={herLocation} myLocation={myLocation} focusRequest={focusRequest} />
+      <ResizeController />
     </MapContainer>
   );
 }
