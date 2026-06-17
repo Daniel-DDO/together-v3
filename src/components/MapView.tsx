@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { MapContainer, Marker, TileLayer, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -25,6 +25,7 @@ function buildHerIcon(name: string) {
   });
 }
 
+// Estático: nunca depende de props/estado, então não precisa ser recriado.
 const myIcon = L.divIcon({
   className: 'marker-me',
   html: `<span class="marker-me__halo"></span><span class="marker-me__dot"></span>`,
@@ -32,27 +33,46 @@ const myIcon = L.divIcon({
   iconAnchor: [17, 17],
 });
 
-/** Centraliza o mapa na primeira carga e responde aos cliques de "focar nela / focar em mim". */
+/**
+ * Centraliza o mapa SÓ na primeira carga, e responde aos cliques de
+ * "ver onde ela está" / "ver onde eu estou".
+ *
+ * Importante: depois do primeiro `setView`, o mapa NUNCA mais se move
+ * automaticamente sozinho — só quando o usuário aperta um dos botões.
+ * As coordenadas mais recentes ficam guardadas em refs (não como
+ * dependência do efeito de foco) justamente pra evitar que uma atualização
+ * de localização no meio de um zoom/pan manual "puxe" o mapa de volta e
+ * brigue com o gesto do usuário.
+ */
 function FlyController({ herLocation, myLocation, focusRequest }: Omit<MapViewProps, 'herName'>) {
   const map = useMap();
   const hasCentered = useRef(false);
+  const herLocationRef = useRef(herLocation);
+  const myLocationRef = useRef(myLocation);
+
+  herLocationRef.current = herLocation;
+  myLocationRef.current = myLocation;
 
   useEffect(() => {
-    if (!hasCentered.current) {
-      map.setView([herLocation.lat, herLocation.lng], 15);
-      hasCentered.current = true;
-    } else {
-      map.panTo([herLocation.lat, herLocation.lng], { animate: true });
-    }
-  }, [herLocation, map]);
+    if (hasCentered.current) return;
+    map.setView([herLocation.lat, herLocation.lng], 15);
+    hasCentered.current = true;
+    // Só roda de fato uma vez (guard do hasCentered); não precisa reagir a
+    // updates seguintes de herLocation.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map]);
 
   useEffect(() => {
     if (!focusRequest) return;
-    const target = focusRequest.target === 'her' ? herLocation : myLocation;
+    const target = focusRequest.target === 'her' ? herLocationRef.current : myLocationRef.current;
     if (target) {
       map.flyTo([target.lat, target.lng], 16, { duration: 1.1 });
     }
-  }, [focusRequest, herLocation, myLocation, map]);
+    // Propositalmente sem herLocation/myLocation aqui — só queremos reagir
+    // a um clique novo (focusRequest.id mudando), lendo a posição mais
+    // recente via ref no momento do clique.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusRequest, map]);
 
   return null;
 }
@@ -88,6 +108,13 @@ function ResizeController() {
 }
 
 export function MapView({ herLocation, myLocation, focusRequest, herName }: MapViewProps) {
+  // Memoizado: sem isso, o ícone (e o marcador inteiro) seria recriado do
+  // zero em TODA renderização do App — inclusive no tick de 1s do relógio
+  // "atualizado há Xs" — fazendo a animação de pulso reiniciar sem parar e
+  // o marcador "piscar"/sumir por um instante, especialmente perceptível
+  // durante um zoom.
+  const herIcon = useMemo(() => buildHerIcon(herName), [herName]);
+
   return (
     <MapContainer
       center={[herLocation.lat, herLocation.lng]}
@@ -102,7 +129,7 @@ export function MapView({ herLocation, myLocation, focusRequest, herName }: MapV
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
         maxZoom={19}
       />
-      <Marker position={[herLocation.lat, herLocation.lng]} icon={buildHerIcon(herName)} />
+      <Marker position={[herLocation.lat, herLocation.lng]} icon={herIcon} />
       {myLocation && <Marker position={[myLocation.lat, myLocation.lng]} icon={myIcon} />}
       <FlyController herLocation={herLocation} myLocation={myLocation} focusRequest={focusRequest} />
       <ResizeController />

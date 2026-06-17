@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { MapPinOff, WifiOff } from 'lucide-react';
@@ -43,6 +43,15 @@ export default function App() {
         ? 'Seu navegador não tem suporte a geolocalização.'
         : null;
 
+  // Memoizado por valor (não só por existência de `data`): sem isso, esse
+  // objeto seria recriado a cada render do App — e o App re-renderiza a
+  // cada 1s por causa do relógio "atualizado há Xs" — fazendo o marcador
+  // dela e o efeito de centralização do mapa disparar sem necessidade.
+  const herCoords = useMemo(
+    () => (data ? { lat: data.latitude, lng: data.longitude } : null),
+    [data?.latitude, data?.longitude],
+  );
+
   if (status === 'terminal-error') {
     return (
       <ExpiredScreen
@@ -51,11 +60,9 @@ export default function App() {
     );
   }
 
-  if (!data) {
+  if (!data || !herCoords) {
     return <LoadingScreen />;
   }
-
-  const herCoords = { lat: data.latitude, lng: data.longitude };
 
   return (
     <div className="share-screen">
